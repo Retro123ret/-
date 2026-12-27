@@ -1,0 +1,998 @@
+local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+if playerGui:FindFirstChild("UniversalSkinMenu") then
+	playerGui.UniversalSkinMenu:Destroy()
+end
+
+local addedItems = {}
+local selectedTargetUserId = nil
+local searchedUserId = nil
+local searchedUserName = nil
+local selectedYtUserId = nil
+local isMenuOpen = true
+local saveFileName = "SavedRobloxSkins_List.json"
+
+local savedNicks = {
+	{name = "Retro134ret", id = 0}
+}
+
+pcall(function()
+	if isfile and readfile and isfile(saveFileName) then
+		local decoded = HttpService:JSONDecode(readfile(saveFileName))
+		if type(decoded) == "table" then
+			savedNicks = decoded
+		end
+	end
+end)
+
+local function saveNicksToDisk()
+	pcall(function()
+		if writefile then
+			writefile(saveFileName, HttpService:JSONEncode(savedNicks))
+		end
+	end)
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "UniversalSkinMenu"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 450, 0, 315)
+mainFrame.AnchorPoint = Vector2.new(1, 0)
+mainFrame.Position = UDim2.new(0.75, 34, 0.2, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+mainFrame.Visible = true
+mainFrame.Parent = screenGui
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0, 34, 0, 34)
+toggleBtn.Position = UDim2.new(0.75, 0, 0.2, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Text = "●"
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.TextSize = 18
+toggleBtn.ZIndex = 10
+toggleBtn.Parent = screenGui
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+
+local dragging, dragStart, startPos, moved = false, nil, nil, false
+
+toggleBtn.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		moved = false
+		dragStart = input.Position
+		startPos = toggleBtn.Position
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+		local delta = input.Position - dragStart
+		if delta.Magnitude > 6 then moved = true end
+		local newPos = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		toggleBtn.Position = newPos
+		mainFrame.Position = UDim2.new(newPos.X.Scale, newPos.X.Offset + 34, newPos.Y.Scale, newPos.Y.Offset)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if dragging and not moved then
+			isMenuOpen = not isMenuOpen
+			mainFrame.Visible = isMenuOpen
+			toggleBtn.Text = isMenuOpen and "●" or "■"
+		end
+		dragging = false
+	end
+end)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -38, 0, 34)
+title.BackgroundColor3 = Color3.fromRGB(35, 35, 42)
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Text = "   Скинченджер: ID, Сервер, Поиск, Избранное, Ютуберы"
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Font = Enum.Font.GothamBold
+title.TextSize = 11
+title.Parent = mainFrame
+Instance.new("UICorner", title).CornerRadius = UDim.new(0, 10)
+local sideBar = Instance.new("Frame")
+sideBar.Size = UDim2.new(0, 94, 1, -40)
+sideBar.Position = UDim2.new(0, 6, 0, 37)
+sideBar.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+sideBar.Parent = mainFrame
+Instance.new("UICorner", sideBar).CornerRadius = UDim.new(0, 8)
+
+local function makeTabBtn(text, yPos, active)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -10, 0, 30)
+	btn.Position = UDim2.new(0, 5, 0, yPos)
+	btn.BackgroundColor3 = active and Color3.fromRGB(65, 125, 210) or Color3.fromRGB(40, 40, 48)
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Text = text
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.Parent = sideBar
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+	return btn
+end
+
+local tabIdBtn = makeTabBtn("Поиск ID", 6, true)
+local tabPlayersBtn = makeTabBtn("Сервер", 40, false)
+local tabNickBtn = makeTabBtn("По нику", 74, false)
+local tabFavBtn = makeTabBtn("Избранное", 108, false)
+local tabYtBtn = makeTabBtn("Ютуберы", 142, false)
+
+local resetMySkinBtn = Instance.new("TextButton")
+resetMySkinBtn.Size = UDim2.new(1, -10, 0, 34)
+resetMySkinBtn.Position = UDim2.new(0, 5, 1, -39)
+resetMySkinBtn.BackgroundColor3 = Color3.fromRGB(185, 65, 65)
+resetMySkinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+resetMySkinBtn.Text = "Мой скин"
+resetMySkinBtn.Font = Enum.Font.GothamBold
+resetMySkinBtn.TextSize = 11
+resetMySkinBtn.Parent = sideBar
+Instance.new("UICorner", resetMySkinBtn).CornerRadius = UDim.new(0, 6)
+
+local contentArea = Instance.new("Frame")
+contentArea.Size = UDim2.new(1, -110, 1, -40)
+contentArea.Position = UDim2.new(0, 105, 0, 37)
+contentArea.BackgroundTransparency = 1
+contentArea.Parent = mainFrame
+
+local idPage = Instance.new("Frame")
+idPage.Size = UDim2.new(1, 0, 1, 0)
+idPage.BackgroundTransparency = 1
+idPage.Visible = true
+idPage.Parent = contentArea
+
+local idInput = Instance.new("TextBox")
+idInput.Size = UDim2.new(1, 0, 0, 34)
+idInput.Position = UDim2.new(0, 0, 0, 2)
+idInput.BackgroundColor3 = Color3.fromRGB(38, 38, 46)
+idInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+idInput.PlaceholderText = "Введи любой ID (вещь, одежда, лицо, ходьба)..."
+idInput.PlaceholderColor3 = Color3.fromRGB(150, 150, 160)
+idInput.Text = ""
+idInput.Font = Enum.Font.Gotham
+idInput.TextSize = 12
+idInput.ClearTextOnFocus = false
+idInput.Parent = idPage
+Instance.new("UICorner", idInput).CornerRadius = UDim.new(0, 8)
+
+local checkInfoBtn = Instance.new("TextButton")
+checkInfoBtn.Size = UDim2.new(1, 0, 0, 32)
+checkInfoBtn.Position = UDim2.new(0, 0, 0, 42)
+checkInfoBtn.BackgroundColor3 = Color3.fromRGB(65, 125, 210)
+checkInfoBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+checkInfoBtn.Text = "Найти предмет и узнать цену"
+checkInfoBtn.Font = Enum.Font.GothamBold
+checkInfoBtn.TextSize = 12
+checkInfoBtn.Parent = idPage
+Instance.new("UICorner", checkInfoBtn).CornerRadius = UDim.new(0, 8)
+
+local itemInfoBox = Instance.new("Frame")
+itemInfoBox.Size = UDim2.new(1, 0, 1, -126)
+itemInfoBox.Position = UDim2.new(0, 0, 0, 80)
+itemInfoBox.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+itemInfoBox.Parent = idPage
+Instance.new("UICorner", itemInfoBox).CornerRadius = UDim.new(0, 8)
+
+local itemInfoLbl = Instance.new("TextLabel")
+itemInfoLbl.Size = UDim2.new(1, -16, 1, -12)
+itemInfoLbl.Position = UDim2.new(0, 8, 0, 6)
+itemInfoLbl.BackgroundTransparency = 1
+itemInfoLbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+itemInfoLbl.Text = "Введи ID предмета или анимации, чтобы увидеть название, тип и цену в Robux."
+itemInfoLbl.Font = Enum.Font.Gotham
+itemInfoLbl.TextSize = 12
+itemInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+itemInfoLbl.TextYAlignment = Enum.TextYAlignment.Top
+itemInfoLbl.TextWrapped = true
+itemInfoLbl.Parent = itemInfoBox
+
+local applyBtn = Instance.new("TextButton")
+applyBtn.Size = UDim2.new(0.48, 0, 0, 34)
+applyBtn.Position = UDim2.new(0, 0, 1, -38)
+applyBtn.BackgroundColor3 = Color3.fromRGB(45, 165, 85)
+applyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+applyBtn.Text = "Надеть / Применить"
+applyBtn.Font = Enum.Font.GothamBold
+applyBtn.TextSize = 12
+applyBtn.Parent = idPage
+Instance.new("UICorner", applyBtn).CornerRadius = UDim.new(0, 8)
+
+local clearBtn = Instance.new("TextButton")
+clearBtn.Size = UDim2.new(0.48, 0, 0, 34)
+clearBtn.Position = UDim2.new(0.52, 0, 1, -38)
+clearBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 55)
+clearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+clearBtn.Text = "Снять добавленное"
+clearBtn.Font = Enum.Font.GothamBold
+clearBtn.TextSize = 12
+clearBtn.Parent = idPage
+Instance.new("UICorner", clearBtn).CornerRadius = UDim.new(0, 8)
+local assetTypes = {
+	[8] = "Шапка", [11] = "Рубашка", [12] = "Штаны", [18] = "Лицо",
+	[41] = "Волосы", [42] = "Аксессуар (Лицо)", [43] = "Аксессуар (Шея)",
+	[44] = "Аксессуар (Плечи)", [45] = "Аксессуар (Грудь)",
+	[46] = "Аксессуар (Спина)", [47] = "Аксессуар (Пояс)",
+	[51] = "Анимация (Ожидание)", [52] = "Анимация (Прыжок)",
+	[53] = "Анимация (Бег)", [55] = "Анимация (Ходьба)"
+}
+
+checkInfoBtn.MouseButton1Click:Connect(function()
+	local cleanId = tonumber(idInput.Text:match("%d+"))
+	if not cleanId then itemInfoLbl.Text = "Ошибка: введи цифры ID." return end
+	itemInfoLbl.Text = "Поиск в базе Roblox..."
+	task.spawn(function()
+		local ok, info = pcall(function() return MarketplaceService:GetProductInfo(cleanId) end)
+		if ok and info then
+			local price = info.PriceInRobux and (info.PriceInRobux .. " R$") or "Бесплатно"
+			local typeName = assetTypes[info.AssetTypeId] or ("Тип #" .. tostring(info.AssetTypeId))
+			itemInfoLbl.Text = string.format("Название: %s\nКатегория: %s\nЦена: %s", info.Name, typeName, price)
+		else
+			itemInfoLbl.Text = "Предмет с ID " .. cleanId .. " не найден."
+		end
+	end)
+end)
+
+local function attachProperly(char, accessory)
+	local handle = accessory:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then return end
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Anchored = false
+	accessory.Parent = char
+
+	local attached = false
+	local accAttachment = handle:FindFirstChildOfClass("Attachment")
+	if accAttachment then
+		for _, part in ipairs(char:GetChildren()) do
+			if part:IsA("BasePart") then
+				local charAttachment = part:FindFirstChild(accAttachment.Name)
+				if charAttachment and charAttachment:IsA("Attachment") then
+					handle.CFrame = part.CFrame * charAttachment.CFrame * accAttachment.CFrame:Inverse()
+					local weld = Instance.new("WeldConstraint")
+					weld.Part0 = part
+					weld.Part1 = handle
+					weld.Parent = handle
+					attached = true
+					break
+				end
+			end
+		end
+	end
+
+	if not attached then
+		local head = char:FindFirstChild("Head")
+		if head then
+			handle.CFrame = head.CFrame
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = head
+			weld.Part1 = handle
+			weld.Parent = handle
+		end
+	end
+end
+
+local function applyAnimationsFromDesc(char, desc)
+	local animate = char:FindFirstChild("Animate")
+	if not animate then return end
+	local animIds = {desc.IdleAnimation, desc.WalkAnimation, desc.RunAnimation, desc.JumpAnimation, desc.FallAnimation}
+	for _, id in ipairs(animIds) do
+		if id and id > 0 then
+			task.spawn(function()
+				local ok, asset = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(id))[1] end)
+				if ok and asset then
+					for _, animObj in ipairs(asset:GetDescendants()) do
+						if animObj:IsA("Animation") and animObj.Parent then
+							local folder = animate:FindFirstChild(animObj.Parent.Name)
+							if folder then
+								for _, targetAnim in ipairs(folder:GetChildren()) do
+									if targetAnim:IsA("Animation") then targetAnim.AnimationId = animObj.AnimationId end
+								end
+							end
+						end
+					end
+				end
+			end)
+		end
+	end
+end
+
+local function equipAssetById(assetId)
+	local char = player.Character
+	if not char then return end
+	local ok, model = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(assetId))[1] end)
+	if not ok or not model then return end
+
+	if model:IsA("Accessory") then
+		attachProperly(char, model)
+		table.insert(addedItems, model)
+	elseif model:IsA("Shirt") then
+		for _, old in ipairs(char:GetChildren()) do if old:IsA("Shirt") then old:Destroy() end end
+		model.Parent = char
+		table.insert(addedItems, model)
+	elseif model:IsA("Pants") then
+		for _, old in ipairs(char:GetChildren()) do if old:IsA("Pants") then old:Destroy() end end
+		model.Parent = char
+		table.insert(addedItems, model)
+	elseif model:IsA("Decal") then
+		local head = char:FindFirstChild("Head")
+		if head then
+			for _, oldFace in ipairs(head:GetChildren()) do if oldFace:IsA("Decal") then oldFace:Destroy() end end
+			model.Name = "face"
+			model.Parent = head
+		end
+	end
+end
+
+local function applyBodyShape(char, hum, desc)
+	for _, child in ipairs(char:GetChildren()) do
+		if child:IsA("CharacterMesh") then child:Destroy() end
+	end
+	for _, partId in ipairs({desc.Torso, desc.LeftArm, desc.RightArm, desc.LeftLeg, desc.RightLeg}) do
+		if partId and partId > 0 then
+			task.spawn(function()
+				local ok, asset = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(partId))[1] end)
+				if ok and asset then
+					for _, item in ipairs(asset:GetDescendants()) do
+						if item:IsA("CharacterMesh") then
+							item:Clone().Parent = char
+						elseif item:IsA("MeshPart") and hum.RigType == Enum.HumanoidRigType.R15 then
+							local partEnum = Enum.BodyPartR15[item.Name]
+							if partEnum then pcall(function() hum:ReplaceBodyPartR15(partEnum, item:Clone()) end) end
+						end
+					end
+				end
+			end)
+		end
+	end
+end
+
+local function collectAllAssetIds(desc)
+	local ids = {}
+	local okAcc, accList = pcall(function() return desc:GetAccessories(true) end)
+	if okAcc and type(accList) == "table" then
+		for _, item in ipairs(accList) do
+			if item.AssetId and item.AssetId > 0 then table.insert(ids, item.AssetId) end
+		end
+	else
+		for _, prop in ipairs({desc.HatAccessory, desc.HairAccessory, desc.FaceAccessory, desc.NeckAccessory, desc.ShouldersAccessory, desc.FrontAccessory, desc.BackAccessory, desc.WaistAccessory}) do
+			for idStr in string.gmatch(prop, "%d+") do table.insert(ids, tonumber(idStr)) end
+		end
+	end
+	return ids
+end
+
+local function applyFullSkinByUserId(userId)
+	if not userId then return end
+	local myChar = player.Character
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+	if not myChar or not myHum then return end
+	local ok, desc = pcall(function() return Players:GetHumanoidDescriptionFromUserId(userId) end)
+	if not ok or not desc then return end
+
+	for _, child in ipairs(myChar:GetChildren()) do
+		if child:IsA("Accessory") or child:IsA("Shirt") or child:IsA("Pants") or child:IsA("ShirtGraphic") then child:Destroy() end
+	end
+	table.clear(addedItems)
+
+	local bc = myChar:FindFirstChildOfClass("BodyColors") or Instance.new("BodyColors", myChar)
+	bc.HeadColor3, bc.TorsoColor3 = desc.HeadColor, desc.TorsoColor
+	bc.LeftArmColor3, bc.RightArmColor3 = desc.LeftArmColor, desc.RightArmColor
+	bc.LeftLegColor3, bc.RightLegColor3 = desc.LeftLegColor, desc.RightLegColor
+
+	if desc.Shirt and desc.Shirt > 0 then task.spawn(function() equipAssetById(desc.Shirt) end) end
+	if desc.Pants and desc.Pants > 0 then task.spawn(function() equipAssetById(desc.Pants) end) end
+	if desc.Face and desc.Face > 0 then task.spawn(function() equipAssetById(desc.Face) end) end
+
+	for _, id in ipairs(collectAllAssetIds(desc)) do
+		task.spawn(function() equipAssetById(id) end)
+	end
+
+	applyBodyShape(myChar, myHum, desc)
+	applyAnimationsFromDesc(myChar, desc)
+end
+
+resetMySkinBtn.MouseButton1Click:Connect(function()
+	resetMySkinBtn.Text = "Возврат..."
+	applyFullSkinByUserId(player.UserId)
+	task.delay(1, function() resetMySkinBtn.Text = "Мой скин" end)
+end)
+
+applyBtn.MouseButton1Click:Connect(function()
+	local cleanId = tonumber(idInput.Text:match("%d+"))
+	if cleanId then equipAssetById(cleanId) end
+end)
+
+clearBtn.MouseButton1Click:Connect(function()
+	for _, obj in ipairs(addedItems) do if obj and obj.Parent then obj:Destroy() end end
+	table.clear(addedItems)
+end)
+local priceCache = {}
+
+local function calculateTotalPrice(userId)
+	if priceCache[userId] then return priceCache[userId] end
+	local ok, desc = pcall(function() return Players:GetHumanoidDescriptionFromUserId(userId) end)
+	if not ok or not desc then return 0 end
+	local assetIds = collectAllAssetIds(desc)
+	for _, id in ipairs({desc.Shirt, desc.Pants, desc.GraphicTShirt, desc.Face, desc.WalkAnimation, desc.IdleAnimation}) do
+		if id and id > 0 then table.insert(assetIds, id) end
+	end
+	local total = 0
+	for _, id in ipairs(assetIds) do
+		local infoOk, info = pcall(function() return MarketplaceService:GetProductInfo(id) end)
+		if infoOk and info then total += (info.PriceInRobux or 0) end
+	end
+	priceCache[userId] = total
+	return total
+end
+
+local function scanSkinDetails(userId, priceLbl, detailsLbl, detailsScroll, checkVarFn)
+	priceLbl.Text = "Считаем..."
+	detailsLbl.Text = "Загрузка вещей..."
+	task.spawn(function()
+		local ok, desc = pcall(function() return Players:GetHumanoidDescriptionFromUserId(userId) end)
+		if not ok or not desc then
+			priceLbl.Text = "Ошибка"
+			detailsLbl.Text = "Скин скрыт или не найден."
+			return
+		end
+		local assetIds = collectAllAssetIds(desc)
+		for _, id in ipairs({desc.Shirt, desc.Pants, desc.GraphicTShirt, desc.Face, desc.WalkAnimation, desc.IdleAnimation}) do
+			if id and id > 0 then table.insert(assetIds, id) end
+		end
+		local totalRobux = 0
+		local lines = {}
+		for _, id in ipairs(assetIds) do
+			local infoOk, info = pcall(function() return MarketplaceService:GetProductInfo(id) end)
+			if infoOk and info then
+				local price = info.PriceInRobux or 0
+				totalRobux += price
+				local priceText = price > 0 and (price .. " R$") or "Бесплатно"
+				table.insert(lines, "• " .. info.Name .. " (" .. priceText .. ")")
+			end
+		end
+		priceCache[userId] = totalRobux
+		if checkVarFn() == userId then
+			priceLbl.Text = "Итого: ~" .. totalRobux .. " R$"
+			detailsLbl.Text = #lines > 0 and table.concat(lines, "\n") or "Стандартный скин"
+			detailsLbl.Size = UDim2.new(1, -8, 0, #lines * 20 + 20)
+			detailsScroll.CanvasSize = UDim2.new(0, 0, 0, #lines * 20 + 25)
+		end
+	end)
+end
+
+local playersPage = Instance.new("Frame")
+playersPage.Size = UDim2.new(1, 0, 1, 0)
+playersPage.BackgroundTransparency = 1
+playersPage.Visible = false
+playersPage.Parent = contentArea
+
+local sortServerBtn = Instance.new("TextButton")
+sortServerBtn.Size = UDim2.new(0.41, 0, 0, 26)
+sortServerBtn.Position = UDim2.new(0, 0, 0, 2)
+sortServerBtn.BackgroundColor3 = Color3.fromRGB(65, 125, 210)
+sortServerBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+sortServerBtn.Text = "Сортировать по R$"
+sortServerBtn.Font = Enum.Font.GothamBold
+sortServerBtn.TextSize = 10
+sortServerBtn.Parent = playersPage
+Instance.new("UICorner", sortServerBtn).CornerRadius = UDim.new(0, 6)
+
+local playerListScroll = Instance.new("ScrollingFrame")
+playerListScroll.Size = UDim2.new(0.41, 0, 1, -34)
+playerListScroll.Position = UDim2.new(0, 0, 0, 32)
+playerListScroll.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+playerListScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+playerListScroll.ScrollBarThickness = 3
+playerListScroll.Parent = playersPage
+Instance.new("UICorner", playerListScroll).CornerRadius = UDim.new(0, 8)
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 4)
+listLayout.Parent = playerListScroll
+
+local infoPanel = Instance.new("Frame")
+infoPanel.Size = UDim2.new(0.56, 0, 1, -4)
+infoPanel.Position = UDim2.new(0.44, 0, 0, 2)
+infoPanel.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+infoPanel.Parent = playersPage
+Instance.new("UICorner", infoPanel).CornerRadius = UDim.new(0, 8)
+
+local targetNameLbl = Instance.new("TextLabel")
+targetNameLbl.Size = UDim2.new(1, -12, 0, 22)
+targetNameLbl.Position = UDim2.new(0, 6, 0, 6)
+targetNameLbl.BackgroundTransparency = 1
+targetNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+targetNameLbl.Text = "Выбери игрока"
+targetNameLbl.Font = Enum.Font.GothamBold
+targetNameLbl.TextSize = 12
+targetNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+targetNameLbl.Parent = infoPanel
+
+local totalPriceLbl = Instance.new("TextLabel")
+totalPriceLbl.Size = UDim2.new(1, -12, 0, 20)
+totalPriceLbl.Position = UDim2.new(0, 6, 0, 28)
+totalPriceLbl.BackgroundTransparency = 1
+totalPriceLbl.TextColor3 = Color3.fromRGB(85, 220, 120)
+totalPriceLbl.Text = "Цена: —"
+totalPriceLbl.Font = Enum.Font.GothamBold
+totalPriceLbl.TextSize = 12
+totalPriceLbl.TextXAlignment = Enum.TextXAlignment.Left
+totalPriceLbl.Parent = infoPanel
+
+local itemsDetailsScroll = Instance.new("ScrollingFrame")
+itemsDetailsScroll.Size = UDim2.new(1, -12, 1, -96)
+itemsDetailsScroll.Position = UDim2.new(0, 6, 0, 52)
+itemsDetailsScroll.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+itemsDetailsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+itemsDetailsScroll.ScrollBarThickness = 3
+itemsDetailsScroll.Parent = infoPanel
+Instance.new("UICorner", itemsDetailsScroll).CornerRadius = UDim.new(0, 6)
+
+local itemsDetailsText = Instance.new("TextLabel")
+itemsDetailsText.Size = UDim2.new(1, -8, 0, 260)
+itemsDetailsText.Position = UDim2.new(0, 4, 0, 4)
+itemsDetailsText.BackgroundTransparency = 1
+itemsDetailsText.TextColor3 = Color3.fromRGB(220, 220, 230)
+itemsDetailsText.Text = "Нажми на ник слева..."
+itemsDetailsText.Font = Enum.Font.Gotham
+itemsDetailsText.TextSize = 11
+itemsDetailsText.TextXAlignment = Enum.TextXAlignment.Left
+itemsDetailsText.TextYAlignment = Enum.TextYAlignment.Top
+itemsDetailsText.TextWrapped = true
+itemsDetailsText.Parent = itemsDetailsScroll
+
+local copySkinBtn = Instance.new("TextButton")
+copySkinBtn.Size = UDim2.new(1, -12, 0, 34)
+copySkinBtn.Position = UDim2.new(0, 6, 1, -38)
+copySkinBtn.BackgroundColor3 = Color3.fromRGB(65, 125, 210)
+copySkinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+copySkinBtn.Text = "Заменить мой скин"
+copySkinBtn.Font = Enum.Font.GothamBold
+copySkinBtn.TextSize = 12
+copySkinBtn.Parent = infoPanel
+Instance.new("UICorner", copySkinBtn).CornerRadius = UDim.new(0, 8)
+
+copySkinBtn.MouseButton1Click:Connect(function() applyFullSkinByUserId(selectedTargetUserId) end)
+
+local function buildPlayerButtons(sortedList)
+	for _, child in ipairs(playerListScroll:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
+	for _, item in ipairs(sortedList) do
+		local plr = item.plr
+		local priceTag = item.price and (" [" .. item.price .. " R$]") or ""
+		local pBtn = Instance.new("TextButton")
+		pBtn.Size = UDim2.new(1, -6, 0, 28)
+		pBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+		pBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		pBtn.Text = " " .. plr.DisplayName .. priceTag
+		pBtn.Font = Enum.Font.Gotham
+		pBtn.TextSize = 10
+		pBtn.TextXAlignment = Enum.TextXAlignment.Left
+		pBtn.Parent = playerListScroll
+		Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 6)
+		pBtn.MouseButton1Click:Connect(function()
+			selectedTargetUserId = plr.UserId
+			targetNameLbl.Text = plr.DisplayName
+			scanSkinDetails(plr.UserId, totalPriceLbl, itemsDetailsText, itemsDetailsScroll, function() return selectedTargetUserId end)
+		end)
+	end
+	playerListScroll.CanvasSize = UDim2.new(0, 0, 0, #sortedList * 32)
+end
+
+local function refreshPlayerList()
+	local raw = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		table.insert(raw, {plr = plr, price = priceCache[plr.UserId]})
+	end
+	buildPlayerButtons(raw)
+end
+
+sortServerBtn.MouseButton1Click:Connect(function()
+	sortServerBtn.Text = "Считаем..."
+	task.spawn(function()
+		local list = {}
+		for _, plr in ipairs(Players:GetPlayers()) do
+			local p = calculateTotalPrice(plr.UserId)
+			table.insert(list, {plr = plr, price = p})
+		end
+		table.sort(list, function(a, b) return a.price > b.price end)
+		buildPlayerButtons(list)
+		sortServerBtn.Text = "Топ по R$ (Готово)"
+		task.delay(1.5, function() sortServerBtn.Text = "Сортировать по R$" end)
+	end)
+end)
+local nickPage = Instance.new("Frame")
+nickPage.Size = UDim2.new(1, 0, 1, 0)
+nickPage.BackgroundTransparency = 1
+nickPage.Visible = false
+nickPage.Parent = contentArea
+
+local nickInput = Instance.new("TextBox")
+nickInput.Size = UDim2.new(0.68, 0, 0, 34)
+nickInput.Position = UDim2.new(0, 0, 0, 2)
+nickInput.BackgroundColor3 = Color3.fromRGB(38, 38, 46)
+nickInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+nickInput.PlaceholderText = "Введи ник или UserId..."
+nickInput.PlaceholderColor3 = Color3.fromRGB(150, 150, 160)
+nickInput.Text = ""
+nickInput.Font = Enum.Font.Gotham
+nickInput.TextSize = 12
+nickInput.ClearTextOnFocus = false
+nickInput.Parent = nickPage
+Instance.new("UICorner", nickInput).CornerRadius = UDim.new(0, 8)
+
+local findNickBtn = Instance.new("TextButton")
+findNickBtn.Size = UDim2.new(0.29, 0, 0, 34)
+findNickBtn.Position = UDim2.new(0.71, 0, 0, 2)
+findNickBtn.BackgroundColor3 = Color3.fromRGB(65, 125, 210)
+findNickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+findNickBtn.Text = "Найти"
+findNickBtn.Font = Enum.Font.GothamBold
+findNickBtn.TextSize = 12
+findNickBtn.Parent = nickPage
+Instance.new("UICorner", findNickBtn).CornerRadius = UDim.new(0, 8)
+
+local nickInfoBox = Instance.new("Frame")
+nickInfoBox.Size = UDim2.new(1, 0, 1, -84)
+nickInfoBox.Position = UDim2.new(0, 0, 0, 42)
+nickInfoBox.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+nickInfoBox.Parent = nickPage
+Instance.new("UICorner", nickInfoBox).CornerRadius = UDim.new(0, 8)
+
+local nickFoundLbl = Instance.new("TextLabel")
+nickFoundLbl.Size = UDim2.new(0.55, -8, 0, 22)
+nickFoundLbl.Position = UDim2.new(0, 8, 0, 4)
+nickFoundLbl.BackgroundTransparency = 1
+nickFoundLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+nickFoundLbl.Text = "Игрок: —"
+nickFoundLbl.Font = Enum.Font.GothamBold
+nickFoundLbl.TextSize = 12
+nickFoundLbl.TextXAlignment = Enum.TextXAlignment.Left
+nickFoundLbl.Parent = nickInfoBox
+
+local nickPriceLbl = Instance.new("TextLabel")
+nickPriceLbl.Size = UDim2.new(0.45, -8, 0, 22)
+nickPriceLbl.Position = UDim2.new(0.55, 0, 0, 4)
+nickPriceLbl.BackgroundTransparency = 1
+nickPriceLbl.TextColor3 = Color3.fromRGB(85, 220, 120)
+nickPriceLbl.Text = "Цена: —"
+nickPriceLbl.Font = Enum.Font.GothamBold
+nickPriceLbl.TextSize = 12
+nickPriceLbl.TextXAlignment = Enum.TextXAlignment.Right
+nickPriceLbl.Parent = nickInfoBox
+
+local nickDetailsScroll = Instance.new("ScrollingFrame")
+nickDetailsScroll.Size = UDim2.new(1, -12, 1, -34)
+nickDetailsScroll.Position = UDim2.new(0, 6, 0, 28)
+nickDetailsScroll.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+nickDetailsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+nickDetailsScroll.ScrollBarThickness = 3
+nickDetailsScroll.Parent = nickInfoBox
+Instance.new("UICorner", nickDetailsScroll).CornerRadius = UDim.new(0, 6)
+
+local nickDetailsText = Instance.new("TextLabel")
+nickDetailsText.Size = UDim2.new(1, -8, 0, 200)
+nickDetailsText.Position = UDim2.new(0, 4, 0, 4)
+nickDetailsText.BackgroundTransparency = 1
+nickDetailsText.TextColor3 = Color3.fromRGB(220, 220, 230)
+nickDetailsText.Text = "Введи любой ник (например: Retro134ret) и нажми «Найти»."
+nickDetailsText.Font = Enum.Font.Gotham
+nickDetailsText.TextSize = 11
+nickDetailsText.TextXAlignment = Enum.TextXAlignment.Left
+nickDetailsText.TextYAlignment = Enum.TextYAlignment.Top
+nickDetailsText.TextWrapped = true
+nickDetailsText.Parent = nickDetailsScroll
+
+local applyNickSkinBtn = Instance.new("TextButton")
+applyNickSkinBtn.Size = UDim2.new(0.56, 0, 0, 34)
+applyNickSkinBtn.Position = UDim2.new(0, 0, 1, -38)
+applyNickSkinBtn.BackgroundColor3 = Color3.fromRGB(45, 165, 85)
+applyNickSkinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+applyNickSkinBtn.Text = "Надеть скин"
+applyNickSkinBtn.Font = Enum.Font.GothamBold
+applyNickSkinBtn.TextSize = 12
+applyNickSkinBtn.Parent = nickPage
+Instance.new("UICorner", applyNickSkinBtn).CornerRadius = UDim.new(0, 8)
+
+local saveNickBtn = Instance.new("TextButton")
+saveNickBtn.Size = UDim2.new(0.41, 0, 0, 34)
+saveNickBtn.Position = UDim2.new(0.59, 0, 1, -38)
+saveNickBtn.BackgroundColor3 = Color3.fromRGB(215, 145, 35)
+saveNickBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+saveNickBtn.Text = "В избранное"
+saveNickBtn.Font = Enum.Font.GothamBold
+saveNickBtn.TextSize = 12
+saveNickBtn.Parent = nickPage
+Instance.new("UICorner", saveNickBtn).CornerRadius = UDim.new(0, 8)
+
+findNickBtn.MouseButton1Click:Connect(function()
+	local query = nickInput.Text:gsub("%s+", "")
+	if query == "" then return end
+	nickFoundLbl.Text = "Ищем..."
+	nickPriceLbl.Text = "—"
+	task.spawn(function()
+		local uid = tonumber(query)
+		if not uid then
+			local ok, res = pcall(function() return Players:GetUserIdFromNameAsync(query) end)
+			if ok and res then uid = res end
+		end
+		if uid then
+			searchedUserId = uid
+			local nameOk, realName = pcall(function() return Players:GetNameFromUserIdAsync(uid) end)
+			searchedUserName = nameOk and realName or ("ID: " .. uid)
+			nickFoundLbl.Text = searchedUserName
+			scanSkinDetails(uid, nickPriceLbl, nickDetailsText, nickDetailsScroll, function() return searchedUserId end)
+		else
+			nickFoundLbl.Text = "Не найден"
+			nickDetailsText.Text = "Игрок с таким ником не существует."
+		end
+	end)
+end)
+
+applyNickSkinBtn.MouseButton1Click:Connect(function() applyFullSkinByUserId(searchedUserId) end)
+
+local favPage = Instance.new("Frame")
+favPage.Size = UDim2.new(1, 0, 1, 0)
+favPage.BackgroundTransparency = 1
+favPage.Visible = false
+favPage.Parent = contentArea
+
+local favTitle = Instance.new("TextLabel")
+favTitle.Size = UDim2.new(1, 0, 0, 24)
+favTitle.Position = UDim2.new(0, 0, 0, 2)
+favTitle.BackgroundTransparency = 1
+favTitle.TextColor3 = Color3.fromRGB(200, 200, 215)
+favTitle.Text = "Сохранённые игроки (нажми, чтобы надеть скин):"
+favTitle.Font = Enum.Font.GothamBold
+favTitle.TextSize = 11
+favTitle.TextXAlignment = Enum.TextXAlignment.Left
+favTitle.Parent = favPage
+
+local favScroll = Instance.new("ScrollingFrame")
+favScroll.Size = UDim2.new(1, 0, 1, -32)
+favScroll.Position = UDim2.new(0, 0, 0, 28)
+favScroll.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+favScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+favScroll.ScrollBarThickness = 3
+favScroll.Parent = favPage
+Instance.new("UICorner", favScroll).CornerRadius = UDim.new(0, 8)
+
+local favLayout = Instance.new("UIListLayout")
+favLayout.Padding = UDim.new(0, 5)
+favLayout.Parent = favScroll
+local function refreshFavList()
+	for _, child in ipairs(favScroll:GetChildren()) do
+		if child:IsA("Frame") then child:Destroy() end
+	end
+	for idx, entry in ipairs(savedNicks) do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -8, 0, 34)
+		row.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+		row.Parent = favScroll
+		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+
+		local wearBtn = Instance.new("TextButton")
+		wearBtn.Size = UDim2.new(1, -42, 1, 0)
+		wearBtn.BackgroundTransparency = 1
+		wearBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		wearBtn.Text = "  " .. entry.name .. "  [Надеть]"
+		wearBtn.Font = Enum.Font.GothamBold
+		wearBtn.TextSize = 12
+		wearBtn.TextXAlignment = Enum.TextXAlignment.Left
+		wearBtn.Parent = row
+
+		wearBtn.MouseButton1Click:Connect(function()
+			task.spawn(function()
+				local uid = entry.id
+				if not uid or uid == 0 then
+					local ok, res = pcall(function() return Players:GetUserIdFromNameAsync(entry.name) end)
+					if ok and res then
+						uid = res
+						entry.id = res
+						saveNicksToDisk()
+					end
+				end
+				if uid and uid > 0 then applyFullSkinByUserId(uid) end
+			end)
+		end)
+
+		local delBtn = Instance.new("TextButton")
+		delBtn.Size = UDim2.new(0, 34, 0, 28)
+		delBtn.Position = UDim2.new(1, -37, 0, 3)
+		delBtn.BackgroundColor3 = Color3.fromRGB(185, 55, 55)
+		delBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		delBtn.Text = "X"
+		delBtn.Font = Enum.Font.GothamBold
+		delBtn.TextSize = 12
+		delBtn.Parent = row
+		Instance.new("UICorner", delBtn).CornerRadius = UDim.new(0, 6)
+
+		delBtn.MouseButton1Click:Connect(function()
+			table.remove(savedNicks, idx)
+			saveNicksToDisk()
+			refreshFavList()
+		end)
+	end
+	favScroll.CanvasSize = UDim2.new(0, 0, 0, #savedNicks * 39)
+end
+
+saveNickBtn.MouseButton1Click:Connect(function()
+	if not searchedUserId or not searchedUserName then return end
+	for _, entry in ipairs(savedNicks) do
+		if entry.id == searchedUserId or entry.name == searchedUserName then
+			saveNickBtn.Text = "Уже в списке!"
+			task.delay(1.2, function() saveNickBtn.Text = "В избранное" end)
+			return
+		end
+	end
+	table.insert(savedNicks, {name = searchedUserName, id = searchedUserId})
+	saveNicksToDisk()
+	refreshFavList()
+	saveNickBtn.Text = "Сохранено!"
+	task.delay(1.2, function() saveNickBtn.Text = "В избранное" end)
+end)
+
+local youtubersList = {
+	{label = "Поззи (Pozzi)", user = "PozziYT"},
+	{label = "Робзи (Robzi)", user = "RobziYT"},
+	{label = "Бабка Шоу", user = "BabkaShow"},
+	{label = "Кошка Лана", user = "KoshkaLana"},
+	{label = "Йоши (Yoshi)", user = "YoshiYT"},
+	{label = "Ульяна (Uliana)", user = "UlianaRainbow"},
+	{label = "Linkmon99 (Топ R$)", user = "Linkmon99"},
+	{label = "Flamingo", user = "mrflimflam"},
+	{label = "KreekCraft", user = "KreekCraft"},
+	{label = "Builderman", user = "Builderman"}
+}
+
+local ytPage = Instance.new("Frame")
+ytPage.Size = UDim2.new(1, 0, 1, 0)
+ytPage.BackgroundTransparency = 1
+ytPage.Visible = false
+ytPage.Parent = contentArea
+
+local ytListScroll = Instance.new("ScrollingFrame")
+ytListScroll.Size = UDim2.new(0.42, 0, 1, -4)
+ytListScroll.Position = UDim2.new(0, 0, 0, 2)
+ytListScroll.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+ytListScroll.CanvasSize = UDim2.new(0, 0, 0, #youtubersList * 32)
+ytListScroll.ScrollBarThickness = 3
+ytListScroll.Parent = ytPage
+Instance.new("UICorner", ytListScroll).CornerRadius = UDim.new(0, 8)
+
+local ytListLayout = Instance.new("UIListLayout")
+ytListLayout.Padding = UDim.new(0, 4)
+ytListLayout.Parent = ytListScroll
+
+local ytInfoPanel = Instance.new("Frame")
+ytInfoPanel.Size = UDim2.new(0.55, 0, 1, -4)
+ytInfoPanel.Position = UDim2.new(0.45, 0, 0, 2)
+ytInfoPanel.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+ytInfoPanel.Parent = ytPage
+Instance.new("UICorner", ytInfoPanel).CornerRadius = UDim.new(0, 8)
+
+local ytNameLbl = Instance.new("TextLabel")
+ytNameLbl.Size = UDim2.new(1, -12, 0, 22)
+ytNameLbl.Position = UDim2.new(0, 6, 0, 6)
+ytNameLbl.BackgroundTransparency = 1
+ytNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+ytNameLbl.Text = "Выбери ютубера"
+ytNameLbl.Font = Enum.Font.GothamBold
+ytNameLbl.TextSize = 12
+ytNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+ytNameLbl.Parent = ytInfoPanel
+
+local ytPriceLbl = Instance.new("TextLabel")
+ytPriceLbl.Size = UDim2.new(1, -12, 0, 20)
+ytPriceLbl.Position = UDim2.new(0, 6, 0, 28)
+ytPriceLbl.BackgroundTransparency = 1
+ytPriceLbl.TextColor3 = Color3.fromRGB(85, 220, 120)
+ytPriceLbl.Text = "Цена сейчас: —"
+ytPriceLbl.Font = Enum.Font.GothamBold
+ytPriceLbl.TextSize = 12
+ytPriceLbl.TextXAlignment = Enum.TextXAlignment.Left
+ytPriceLbl.Parent = ytInfoPanel
+
+local ytDetailsScroll = Instance.new("ScrollingFrame")
+ytDetailsScroll.Size = UDim2.new(1, -12, 1, -96)
+ytDetailsScroll.Position = UDim2.new(0, 6, 0, 52)
+ytDetailsScroll.BackgroundColor3 = Color3.fromRGB(22, 22, 27)
+ytDetailsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+ytDetailsScroll.ScrollBarThickness = 3
+ytDetailsScroll.Parent = ytInfoPanel
+Instance.new("UICorner", ytDetailsScroll).CornerRadius = UDim.new(0, 6)
+
+local ytDetailsText = Instance.new("TextLabel")
+ytDetailsText.Size = UDim2.new(1, -8, 0, 260)
+ytDetailsText.Position = UDim2.new(0, 4, 0, 4)
+ytDetailsText.BackgroundTransparency = 1
+ytDetailsText.TextColor3 = Color3.fromRGB(220, 220, 230)
+ytDetailsText.Text = "Нажми на блогера слева, чтобы узнать цену его скина и надеть..."
+ytDetailsText.Font = Enum.Font.Gotham
+ytDetailsText.TextSize = 11
+ytDetailsText.TextXAlignment = Enum.TextXAlignment.Left
+ytDetailsText.TextYAlignment = Enum.TextYAlignment.Top
+ytDetailsText.TextWrapped = true
+ytDetailsText.Parent = ytDetailsScroll
+
+local ytCopyBtn = Instance.new("TextButton")
+ytCopyBtn.Size = UDim2.new(1, -12, 0, 34)
+ytCopyBtn.Position = UDim2.new(0, 6, 1, -38)
+ytCopyBtn.BackgroundColor3 = Color3.fromRGB(45, 165, 85)
+ytCopyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ytCopyBtn.Text = "Заменить мой скин"
+ytCopyBtn.Font = Enum.Font.GothamBold
+ytCopyBtn.TextSize = 12
+ytCopyBtn.Parent = ytInfoPanel
+Instance.new("UICorner", ytCopyBtn).CornerRadius = UDim.new(0, 8)
+
+for _, yt in ipairs(youtubersList) do
+	local yBtn = Instance.new("TextButton")
+	yBtn.Size = UDim2.new(1, -6, 0, 28)
+	yBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+	yBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	yBtn.Text = " " .. yt.label
+	yBtn.Font = Enum.Font.Gotham
+	yBtn.TextSize = 10
+	yBtn.TextXAlignment = Enum.TextXAlignment.Left
+	yBtn.Parent = ytListScroll
+	Instance.new("UICorner", yBtn).CornerRadius = UDim.new(0, 6)
+
+	yBtn.MouseButton1Click:Connect(function()
+		ytNameLbl.Text = yt.label
+		ytPriceLbl.Text = "Поиск юза..."
+		ytDetailsText.Text = "Загрузка профиля @" .. yt.user .. "..."
+		task.spawn(function()
+			local ok, uid = pcall(function() return Players:GetUserIdFromNameAsync(yt.user) end)
+			if ok and uid then
+				selectedYtUserId = uid
+				scanSkinDetails(uid, ytPriceLbl, ytDetailsText, ytDetailsScroll, function() return selectedYtUserId end)
+			else
+				ytPriceLbl.Text = "Юз не найден"
+				ytDetailsText.Text = "Аккаунт @" .. yt.user .. " не найден."
+			end
+		end)
+	end)
+end
+
+ytCopyBtn.MouseButton1Click:Connect(function() applyFullSkinByUserId(selectedYtUserId) end)
+
+Players.PlayerAdded:Connect(refreshPlayerList)
+Players.PlayerRemoving:Connect(refreshPlayerList)
+refreshPlayerList()
+refreshFavList()
+
+local function setTab(activeBtn, activePage)
+	idPage.Visible = (activePage == idPage)
+	playersPage.Visible = (activePage == playersPage)
+	nickPage.Visible = (activePage == nickPage)
+	favPage.Visible = (activePage == favPage)
+	ytPage.Visible = (activePage == ytPage)
+
+	for _, b in ipairs({tabIdBtn, tabPlayersBtn, tabNickBtn, tabFavBtn, tabYtBtn}) do
+		b.BackgroundColor3 = (b == activeBtn) and Color3.fromRGB(65, 125, 210) or Color3.fromRGB(40, 40, 48)
+	end
+end
+
+tabIdBtn.MouseButton1Click:Connect(function() setTab(tabIdBtn, idPage) end)
+tabPlayersBtn.MouseButton1Click:Connect(function() setTab(tabPlayersBtn, playersPage) refreshPlayerList() end)
+tabNickBtn.MouseButton1Click:Connect(function() setTab(tabNickBtn, nickPage) end)
+tabFavBtn.MouseButton1Click:Connect(function() setTab(tabFavBtn, favPage) refreshFavList() end)
+tabYtBtn.MouseButton1Click:Connect(function() setTab(tabYtBtn, ytPage) end)
